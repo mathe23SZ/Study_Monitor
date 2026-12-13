@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Monitor de Estudos",
+  "version": "0.1.0",
+  "description": "Conta o tempo nos sites de estudo configurados, sem registrar o conteúdo das páginas.",
+  "permissions": ["alarms", "idle", "storage"],
+  "host_permissions": [
+    "https://mvnigma.com.br/*",
+    "https://*.mvnigma.com.br/*",
+    "https://estudativa.com.br/*",
+    "https://*.estudativa.com.br/*",
+    "https://pt.duolingo.com/*"
+  ],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": {"service_worker": "service_worker.js"},
+  "action": {
+    "default_title": "Monitor de Estudos",
+    "default_popup": "popup.html"
+  },
+  "options_ui": {"page": "options.html", "open_in_tab": true}
+}

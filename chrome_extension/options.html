@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configuração · Monitor de Estudos</title>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 620px; margin: 36px auto; padding: 0 20px; color: #1f2937; }
+    h1 { font-size: 1.5rem; }
+    label { display: block; margin-top: 18px; font-weight: 600; }
+    input { box-sizing: border-box; width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #c7cdd4; border-radius: 6px; }
+    button { margin-top: 20px; padding: 10px 16px; border: 0; border-radius: 6px; background: #176b3a; color: white; font-weight: 600; cursor: pointer; }
+    #message { min-height: 24px; margin-top: 14px; }
+    .hint { color: #596579; }
+  </style>
+</head>
+<body>
+  <h1>Monitor de Estudos</h1>
+  <p class="hint">Informe o endereço local do servidor e o token mostrado ao iniciar o servidor. A extensão só conta os sites permitidos e não guarda caminhos nem conteúdo das páginas.</p>
+  <form id="settings">
+    <label for="serverUrl">Endereço do servidor</label>
+    <input id="serverUrl" type="url" placeholder="http://192.168.1.20:8765" required>
+    <label for="token">Token do servidor</label>
+    <input id="token" type="password" autocomplete="off" required>
+    <label for="deviceId">Nome deste computador</label>
+    <input id="deviceId" type="text" maxlength="100" required>
+    <button type="submit">Salvar e conectar</button>
+  </form>
+  <p id="message" role="status" aria-live="polite"></p>
+  <script src="options.js"></script>
+</body>
+</html>
