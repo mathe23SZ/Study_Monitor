@@ -1,6 +1,6 @@
-# Monitor de Estudos — Etapa 1
+# Monitor de Estudos — Etapas 1 e 2
 
-Coletor local para Google Chrome. Ele conta períodos em que um dos sites permitidos está na aba ativa, guarda eventos em uma fila local quando o servidor não está acessível e os envia a um receptor Python na rede local. Esta etapa não inclui o painel visual.
+Coletor local para Google Chrome e painel web servido pelo receptor Python na rede local. O painel já tem as seções de tempo líquido e meta diária; o cálculo dessas métricas será ligado numa etapa posterior.
 
 ## Sites monitorados
 
@@ -28,11 +28,12 @@ O coletor amostra a cada 30 segundos. Para evitar contar longos intervalos quand
    ```
 
    Em algumas instalações do Windows, use `py -3 monitor.py`.
-3. Na primeira execução, o servidor cria `server_config.json` com um token aleatório e `data/study_monitor.sqlite3` para armazenar os eventos. Copie o token mostrado no terminal.
+3. Na primeira execução, o servidor cria `server_config.json` com o token da API, usuário e senha do painel, e `data/study_monitor.sqlite3` para armazenar os eventos. Copie o token mostrado no terminal para a extensão e guarde as credenciais do painel. Se já existir uma configuração da Etapa 1, o servidor acrescenta credenciais do painel automaticamente e mostra a senha gerada no terminal.
 4. Descubra o IPv4 da rede local do servidor com `ipconfig`. A URL será `http://IP-DO-SERVIDOR:8765`, por exemplo `http://192.168.1.20:8765`.
 5. Permita conexões de entrada na porta TCP 8765 para o perfil **Privado** do Windows Firewall. Não configure encaminhamento dessa porta no roteador.
+6. No computador servidor, abra `http://127.0.0.1:8765`; em outro computador da rede, abra `http://IP-DO-SERVIDOR:8765`. Entre com o usuário e a senha de painel exibidos quando as credenciais foram criadas.
 
-O receptor escuta em todas as interfaces IPv4, mas rejeita clientes cujo endereço não seja privado/loopback e exige o token. O token fica em `server_config.json`; não compartilhe esse arquivo. O endpoint de saúde sem autenticação é `http://127.0.0.1:8765/health`.
+O receptor escuta em todas as interfaces IPv4 e rejeita clientes cujo endereço não seja privado/loopback. Os eventos da extensão usam token Bearer; o painel usa credenciais HTTP Basic independentes. A página e a rota do painel ficam restritas a endereços locais/privados. Os segredos ficam em `server_config.json`; não compartilhe esse arquivo. O endpoint de saúde sem autenticação é `http://127.0.0.1:8765/health`.
 
 ## Instalar a extensão no computador monitorado
 
@@ -50,12 +51,14 @@ O Chrome pode precisar ser fechado e reaberto depois de carregar/atualizar a ext
 - `GET /health` — estado do receptor;
 - `POST /api/v1/pulses` — gravação autenticada de eventos;
 - `GET /api/v1/summary?date=AAAA-MM-DD` — totais brutos/líquidos e divisão por domínio para a data. Sem `date`, usa a data local do servidor.
+- `GET /api/v1/dashboard` — contrato inicial para o painel, protegido pelas credenciais HTTP Basic. Nesta etapa, os valores de tempo líquido e meta ficam vazios de propósito.
 
-As rotas de dados exigem `Authorization: Bearer <token>`. O resumo existe para facilitar a verificação da coleta e será usado pelo painel da etapa seguinte.
+O painel visual não calcula ainda tempo líquido, meta ou progresso. As duas seções aparecem como espaços reservados, prontas para receber esses dados na etapa seguinte. A tela é responsiva e não usa serviços ou fontes externas.
 
 ## Observações
 
 - Mantenha o servidor ligado durante os estudos. Se ficar indisponível, a extensão guarda eventos localmente e tenta reenviá-los; eventos repetidos não duplicam os totais.
+- O login do painel dura apenas a sessão atual do navegador. Para alterar o usuário/senha, edite `dashboard_user` e `dashboard_password` em `server_config.json` e reinicie o servidor.
 - A fila local é limitada a 10.000 amostras (cerca de 3,5 dias de coleta contínua); se ultrapassar o limite, as amostras mais antigas são descartadas.
 - O protótipo `monitor.exe` existente é antigo e não faz parte deste monitor. Ele pode renomear executáveis de jogos; não o execute. O novo `monitor.py` não bloqueia nem altera outros programas.
 - Esta configuração usa HTTP na rede local. Use somente numa rede confiável e não exponha a porta na internet.

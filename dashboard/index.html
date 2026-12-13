@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#c4ffe1">
+  <title>Monitor de Estudos</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main class="dashboard" id="dashboard" hidden>
+    <div class="toolbar">
+      <span class="connection"><span class="connection-dot" aria-hidden="true"></span><span id="connection-label">Conectado ao servidor</span></span>
+      <button class="refresh-button" id="refresh" type="button" aria-label="Atualizar painel" title="Atualizar painel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>
+        <span>Atualizar</span>
+      </button>
+    </div>
+
+    <div class="metric-grid">
+      <section class="metric-card study-card" aria-labelledby="study-title">
+        <div class="card-heading">
+          <span class="icon-box study-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg>
+          </span>
+          <div>
+            <h2 id="study-title">Tempo líquido de estudo</h2>
+            <p class="eyebrow">HOJE</p>
+          </div>
+        </div>
+        <div class="metric-value" id="net-time" aria-live="polite">—</div>
+        <p class="card-caption">O tempo apurado aparecerá aqui.</p>
+        <div class="card-bottom"><span class="placeholder-pill">Aguardando cálculo</span></div>
+      </section>
+
+      <section class="metric-card goal-card" aria-labelledby="goal-title">
+        <div class="card-heading">
+          <span class="icon-box goal-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="m12 12 6-6m-2 0h2v2"/></svg>
+          </span>
+          <div>
+            <h2 id="goal-title">Meta diária</h2>
+            <p class="eyebrow">PROGRESSO DE HOJE</p>
+          </div>
+        </div>
+        <div class="goal-values"><span class="metric-value" id="goal-progress">—</span><span class="goal-of">de <strong id="goal-target">—</strong></span></div>
+        <div class="progress-track" role="progressbar" aria-label="Progresso da meta diária" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="progress-fill"></span>
+        </div>
+        <p class="card-caption">A meta e o progresso aparecerão aqui.</p>
+        <div class="card-bottom"><span class="placeholder-pill">Meta ainda não configurada</span></div>
+      </section>
+    </div>
+    <p class="updated-at" id="updated-at" aria-live="polite"></p>
+  </main>
+
+  <main class="login-shell" id="login-shell" hidden>
+    <section class="login-card" aria-labelledby="login-title">
+      <div class="login-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.2 2"/></svg>
+      </div>
+      <h1 id="login-title">Acesso ao painel</h1>
+      <p>Entre com as credenciais do servidor para visualizar o Monitor de Estudos.</p>
+      <form id="login-form">
+        <label for="username">Usuário</label>
+        <input id="username" name="username" autocomplete="username" required>
+        <label for="password">Senha</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button class="primary-button" type="submit">Entrar</button>
+        <p class="login-error" id="login-error" role="alert" hidden>Não foi possível entrar. Confira as credenciais e a conexão com o servidor.</p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

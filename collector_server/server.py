@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import threading
 import uuid
+import base64
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,6 +19,13 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "server_config.json"
 DB_PATH = ROOT / "data" / "study_monitor.sqlite3"
+DASHBOARD_DIR = ROOT / "dashboard"
+STATIC_FILES = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+}
 DEFAULT_CONFIG: dict[str, Any] = {
     "host": "0.0.0.0",
     "port": 8765,
@@ -33,22 +41,31 @@ LOG = logging.getLogger("study-monitor")
 
 def load_config() -> dict[str, Any]:
     with CONFIG_LOCK:
+        credentials_created = False
         if not CONFIG_PATH.exists():
             config = dict(DEFAULT_CONFIG)
             config["token"] = secrets.token_urlsafe(32)
-            CONFIG_PATH.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-            LOG.warning("Created %s. Keep this file private; it contains the API token.", CONFIG_PATH)
-            return config
+            credentials_created = True
+        else:
+            try:
+                config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise RuntimeError(f"Cannot read {CONFIG_PATH}: {exc}") from exc
+            if not isinstance(config, dict):
+                raise RuntimeError("server_config.json must contain a JSON object.")
+            config = {**DEFAULT_CONFIG, **config}
 
-        try:
-            config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise RuntimeError(f"Cannot read {CONFIG_PATH}: {exc}") from exc
-        if not isinstance(config, dict):
-            raise RuntimeError("server_config.json must contain a JSON object.")
         merged = {**DEFAULT_CONFIG, **config}
         if not isinstance(merged.get("token"), str) or len(merged["token"]) < 32:
-            raise RuntimeError("server_config.json must contain a token with at least 32 characters.")
+            if CONFIG_PATH.exists():
+                raise RuntimeError("server_config.json must contain a token with at least 32 characters.")
+            merged["token"] = secrets.token_urlsafe(32)
+        if not isinstance(merged.get("dashboard_user"), str) or not merged["dashboard_user"].strip():
+            merged["dashboard_user"] = "admin"
+            credentials_created = True
+        if not isinstance(merged.get("dashboard_password"), str) or len(merged["dashboard_password"]) < 24:
+            merged["dashboard_password"] = secrets.token_urlsafe(24)
+            credentials_created = True
         if (not isinstance(merged.get("allowed_domains"), list) or not merged["allowed_domains"]
                 or any(not isinstance(domain, str) or not domain.strip() for domain in merged["allowed_domains"])):
             raise RuntimeError("server_config.json allowed_domains must be a non-empty list of domain names.")
@@ -58,6 +75,12 @@ def load_config() -> dict[str, Any]:
             raise RuntimeError("server_config.json port must be an integer from 1 to 65535.") from exc
         if not 1 <= port <= 65535:
             raise RuntimeError("server_config.json port must be an integer from 1 to 65535.")
+        if not CONFIG_PATH.exists() or credentials_created:
+            temporary_path = CONFIG_PATH.with_suffix(".tmp")
+            temporary_path.write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
+            temporary_path.replace(CONFIG_PATH)
+            LOG.warning("Updated %s. Keep this file private; it contains access credentials.", CONFIG_PATH)
+        merged["dashboard_credentials_created"] = credentials_created
         return merged
 
 
@@ -168,6 +191,21 @@ class MonitorHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_static(self, filename: str, content_type: str) -> None:
+        try:
+            body = (DASHBOARD_DIR / filename).read_bytes()
+        except OSError:
+            self.send_json(500, {"error": "Dashboard asset unavailable."})
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
     def authorized(self) -> bool:
         if not client_is_private(self.client_address[0]):
             self.send_json(403, {"error": "LAN clients only."})
@@ -179,10 +217,51 @@ class MonitorHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def dashboard_authorized(self) -> bool:
+        if not client_is_private(self.client_address[0]):
+            self.send_json(403, {"error": "LAN clients only."})
+            return False
+        scheme, _, encoded = self.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() != "basic" or not encoded:
+            self.send_json(401, {"error": "Dashboard login required."})
+            return False
+        try:
+            decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+            username, separator, password = decoded.partition(":")
+        except (ValueError, UnicodeDecodeError):
+            self.send_json(401, {"error": "Invalid dashboard credentials."})
+            return False
+        config = self.server.config  # type: ignore[attr-defined]
+        try:
+            valid_user = hmac.compare_digest(username, config["dashboard_user"])
+            valid_password = hmac.compare_digest(password, config["dashboard_password"])
+        except (TypeError, ValueError):
+            valid_user = valid_password = False
+        if not separator or not (valid_user and valid_password):
+            self.send_json(401, {"error": "Invalid dashboard credentials."})
+            return False
+        return True
+
     def do_GET(self) -> None:
         route = urlparse(self.path)
         if route.path == "/health":
             self.send_json(200, {"status": "ok", "service": "study-monitor"})
+            return
+        if route.path in STATIC_FILES:
+            if not client_is_private(self.client_address[0]):
+                self.send_json(403, {"error": "LAN clients only."})
+                return
+            filename, content_type = STATIC_FILES[route.path]
+            self.send_static(filename, content_type)
+            return
+        if route.path == "/api/v1/dashboard":
+            if not self.dashboard_authorized():
+                return
+            self.send_json(200, {
+                "date": datetime.now().astimezone().date().isoformat(),
+                "study_time": {"net_seconds": None},
+                "daily_goal": {"goal_seconds": None, "progress_seconds": None, "progress_percent": None},
+            })
             return
         if route.path != "/api/v1/summary":
             self.send_json(404, {"error": "Not found."})
@@ -273,6 +352,10 @@ def main() -> None:
     LOG.info("Study Monitor receiver listening on %s:%s", host, port)
     LOG.info("Local network only; set the extension server URL to http://<server-LAN-IP>:%s", port)
     LOG.info("API token (enter it in the extension settings): %s", config["token"])
+    if config.get("dashboard_credentials_created"):
+        LOG.info("Dashboard login: %s / %s", config["dashboard_user"], config["dashboard_password"])
+    else:
+        LOG.info("Dashboard credentials are stored in %s", CONFIG_PATH)
     LOG.info("SQLite data file: %s", DB_PATH)
     try:
         server.serve_forever(poll_interval=0.5)
