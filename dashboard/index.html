@@ -12,10 +12,16 @@
   <main class="dashboard" id="dashboard" hidden>
     <div class="toolbar">
       <span class="connection"><span class="connection-dot" aria-hidden="true"></span><span id="connection-label">Conectado ao servidor</span></span>
-      <button class="refresh-button" id="refresh" type="button" aria-label="Atualizar painel" title="Atualizar painel">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>
-        <span>Atualizar</span>
-      </button>
+      <div class="toolbar-actions">
+        <div class="range-switch" role="group" aria-label="Período exibido">
+          <button type="button" class="range-button is-selected" data-range="day" aria-pressed="true">1 dia</button>
+          <button type="button" class="range-button" data-range="week" aria-pressed="false">7 dias</button>
+        </div>
+        <button class="refresh-button" id="refresh" type="button" aria-label="Atualizar painel" title="Atualizar painel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.6 9a7 7 0 0 1 11.7-2L20 12M4 12l2.7 5a7 7 0 0 0 11.7-2"/></svg>
+          <span>Atualizar</span>
+        </button>
+      </div>
     </div>
 
     <div class="metric-grid">
@@ -26,12 +32,13 @@
           </span>
           <div>
             <h2 id="study-title">Tempo líquido de estudo</h2>
-            <p class="eyebrow">HOJE</p>
+            <p class="eyebrow" id="study-period-label">HOJE</p>
           </div>
         </div>
         <div class="metric-value" id="net-time" aria-live="polite">—</div>
-        <p class="card-caption">O tempo apurado aparecerá aqui.</p>
-        <div class="card-bottom"><span class="placeholder-pill">Aguardando cálculo</span></div>
+        <p class="card-caption" id="study-caption">Tempo líquido acumulado no dia.</p>
+        <div class="weekly-bars" id="weekly-bars" aria-label="Tempo líquido por dia na semana" hidden></div>
+        <div class="card-bottom"><span class="placeholder-pill" id="study-note">Tempo de estudo</span></div>
       </section>
 
       <section class="metric-card goal-card" aria-labelledby="goal-title">
@@ -41,19 +48,34 @@
           </span>
           <div>
             <h2 id="goal-title">Meta diária</h2>
-            <p class="eyebrow">PROGRESSO DE HOJE</p>
+            <p class="eyebrow" id="goal-period-label">PROGRESSO DE HOJE</p>
           </div>
         </div>
-        <div class="goal-values"><span class="metric-value" id="goal-progress">—</span><span class="goal-of">de <strong id="goal-target">—</strong></span></div>
-        <div class="progress-track" role="progressbar" aria-label="Progresso da meta diária" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="goal-values"><span class="metric-value" id="goal-progress">—</span><span class="goal-of" id="goal-of">de <strong id="goal-target">—</strong></span></div>
+        <div class="progress-track" id="goal-progress-track" role="progressbar" aria-label="Progresso da meta diária" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <span class="progress-fill"></span>
         </div>
-        <p class="card-caption">A meta e o progresso aparecerão aqui.</p>
-        <div class="card-bottom"><span class="placeholder-pill">Meta ainda não configurada</span></div>
+        <p class="card-caption" id="goal-caption">Meta diária configurada no servidor.</p>
+        <div class="goal-week-days" id="goal-week-days" aria-label="Dias que atingiram a meta diária" hidden></div>
+        <div class="card-bottom"><span class="placeholder-pill" id="goal-note">Meta diária</span><button class="edit-goal-button" id="edit-goal" type="button">Editar meta</button></div>
       </section>
     </div>
     <p class="updated-at" id="updated-at" aria-live="polite"></p>
   </main>
+
+  <dialog class="goal-dialog" id="goal-dialog" aria-labelledby="goal-dialog-title">
+    <form id="goal-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">CONFIGURAÇÃO</p><h2 id="goal-dialog-title">Meta diária</h2></div>
+        <button class="dialog-close" id="close-goal-dialog" type="button" aria-label="Fechar">×</button>
+      </div>
+      <label for="goal-minutes">Tempo desejado por dia</label>
+      <div class="minutes-input"><input id="goal-minutes" name="goal-minutes" type="number" min="1" max="1440" step="1" required><span>minutos</span></div>
+      <p class="dialog-hint">Escolha de 1 a 1.440 minutos. A meta vale para cada dia da semana.</p>
+      <p class="dialog-error" id="goal-error" role="alert" hidden></p>
+      <div class="dialog-actions"><button class="cancel-button" id="cancel-goal-dialog" type="button">Cancelar</button><button class="primary-button" id="save-goal" type="submit">Salvar meta</button></div>
+    </form>
+  </dialog>
 
   <main class="login-shell" id="login-shell" hidden>
     <section class="login-card" aria-labelledby="login-title">

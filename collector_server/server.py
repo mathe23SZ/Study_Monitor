@@ -9,7 +9,7 @@ import sqlite3
 import threading
 import uuid
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
 MAX_BODY_BYTES = 512_000
 MAX_BATCH_SIZE = 500
 MAX_SECONDS_PER_EVENT = 30
+DEFAULT_DAILY_GOAL_MINUTES = 60
+MAX_DAILY_GOAL_MINUTES = 1440
 CONFIG_LOCK = threading.Lock()
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 LOG = logging.getLogger("study-monitor")
@@ -112,6 +114,80 @@ def initialize_db() -> None:
         )
         db.execute("CREATE INDEX IF NOT EXISTS idx_events_date ON study_events(study_date)")
         db.execute("CREATE INDEX IF NOT EXISTS idx_events_device_date ON study_events(device_id, study_date)")
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS app_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL)"
+        )
+        db.execute(
+            "INSERT OR IGNORE INTO app_settings (setting_key, setting_value) VALUES ('daily_goal_minutes', ?)",
+            (str(DEFAULT_DAILY_GOAL_MINUTES),),
+        )
+
+
+def get_daily_goal_minutes(db: sqlite3.Connection) -> int:
+    row = db.execute(
+        "SELECT setting_value FROM app_settings WHERE setting_key = 'daily_goal_minutes'"
+    ).fetchone()
+    try:
+        value = int(row["setting_value"]) if row else DEFAULT_DAILY_GOAL_MINUTES
+    except (TypeError, ValueError):
+        value = DEFAULT_DAILY_GOAL_MINUTES
+    return min(max(value, 1), MAX_DAILY_GOAL_MINUTES)
+
+
+def build_dashboard_data(range_name: str) -> dict[str, Any]:
+    today = datetime.now().astimezone().date()
+    if range_name == "day":
+        first_day = last_day = today
+    else:
+        first_day = today - timedelta(days=today.weekday())
+        last_day = first_day + timedelta(days=6)
+    dates = [first_day + timedelta(days=offset) for offset in range((last_day - first_day).days + 1)]
+    date_strings = [item.isoformat() for item in dates]
+
+    with connect_db() as db:
+        daily_goal_minutes = get_daily_goal_minutes(db)
+        rows = db.execute(
+            "SELECT study_date, COALESCE(SUM(net_seconds), 0) AS net_seconds "
+            "FROM study_events WHERE study_date BETWEEN ? AND ? GROUP BY study_date",
+            (first_day.isoformat(), last_day.isoformat()),
+        ).fetchall()
+
+    totals = {row["study_date"]: int(row["net_seconds"]) for row in rows}
+    goal_seconds = daily_goal_minutes * 60
+    days = [
+        {
+            "date": day_string,
+            "net_seconds": totals.get(day_string, 0),
+            "goal_met": totals.get(day_string, 0) >= goal_seconds,
+        }
+        for day_string in date_strings
+    ]
+    total_net_seconds = sum(item["net_seconds"] for item in days)
+
+    if range_name == "day":
+        net_seconds = days[0]["net_seconds"]
+        return {
+            "range": "day",
+            "date": today.isoformat(),
+            "net_seconds": net_seconds,
+            "daily_goal_minutes": daily_goal_minutes,
+            "daily_goal_seconds": goal_seconds,
+            "progress_percent": min(round(net_seconds * 100 / goal_seconds), 100),
+            "remaining_seconds": max(goal_seconds - net_seconds, 0),
+        }
+
+    return {
+        "range": "week",
+        "period_start": first_day.isoformat(),
+        "period_end": last_day.isoformat(),
+        "net_seconds": total_net_seconds,
+        "daily_goal_minutes": daily_goal_minutes,
+        "daily_goal_seconds": goal_seconds,
+        "days_goal_met": sum(1 for item in days if item["goal_met"]),
+        "days_in_period": len(days),
+        "days_goal_percent": round(sum(1 for item in days if item["goal_met"]) * 100 / len(days)),
+        "days": days,
+    }
 
 
 def is_allowed_domain(domain: str, allowed_domains: list[str]) -> bool:
@@ -257,11 +333,11 @@ class MonitorHandler(BaseHTTPRequestHandler):
         if route.path == "/api/v1/dashboard":
             if not self.dashboard_authorized():
                 return
-            self.send_json(200, {
-                "date": datetime.now().astimezone().date().isoformat(),
-                "study_time": {"net_seconds": None},
-                "daily_goal": {"goal_seconds": None, "progress_seconds": None, "progress_percent": None},
-            })
+            range_name = parse_qs(route.query).get("range", ["day"])[0]
+            if range_name not in ("day", "week"):
+                self.send_json(400, {"error": "range must be 'day' or 'week'."})
+                return
+            self.send_json(200, build_dashboard_data(range_name))
             return
         if route.path != "/api/v1/summary":
             self.send_json(404, {"error": "Not found."})
@@ -333,6 +409,36 @@ class MonitorHandler(BaseHTTPRequestHandler):
                 )
                 inserted += cursor.rowcount
         self.send_json(200, {"accepted": inserted, "received": len(parsed_events)})
+
+    def do_PUT(self) -> None:
+        if urlparse(self.path).path != "/api/v1/settings/daily-goal":
+            self.send_json(404, {"error": "Not found."})
+            return
+        if not self.dashboard_authorized():
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_json(400, {"error": "Invalid content length."})
+            return
+        if length <= 0 or length > 4096:
+            self.send_json(413, {"error": "Request body is empty or too large."})
+            return
+        try:
+            payload = json.loads(self.rfile.read(length))
+            minutes = payload["daily_goal_minutes"]
+            if type(minutes) is not int or not 1 <= minutes <= MAX_DAILY_GOAL_MINUTES:
+                raise ValueError(f"daily_goal_minutes must be an integer from 1 to {MAX_DAILY_GOAL_MINUTES}.")
+        except (json.JSONDecodeError, UnicodeDecodeError, KeyError, TypeError, ValueError) as exc:
+            self.send_json(400, {"error": str(exc) or "Invalid JSON."})
+            return
+        with connect_db() as db:
+            db.execute(
+                "INSERT INTO app_settings (setting_key, setting_value) VALUES ('daily_goal_minutes', ?) "
+                "ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value",
+                (str(minutes),),
+            )
+        self.send_json(200, {"daily_goal_minutes": minutes, "daily_goal_seconds": minutes * 60})
 
 
 class MonitorServer(ThreadingHTTPServer):

@@ -1,6 +1,6 @@
 # Monitor de Estudos — Etapas 1 e 2
 
-Coletor local para Google Chrome e painel web servido pelo receptor Python na rede local. O painel já tem as seções de tempo líquido e meta diária; o cálculo dessas métricas será ligado numa etapa posterior.
+Coletor local para Google Chrome e painel web servido pelo receptor Python na rede local. O painel calcula o tempo líquido a partir dos eventos armazenados, permite configurar uma meta diária e alternar entre hoje e a semana atual.
 
 ## Sites monitorados
 
@@ -46,14 +46,23 @@ O receptor escuta em todas as interfaces IPv4 e rejeita clientes cujo endereço 
 
 O Chrome pode precisar ser fechado e reaberto depois de carregar/atualizar a extensão. Ela inicia automaticamente com o Chrome após instalada.
 
+## Cálculos e períodos do painel
+
+- O tempo líquido soma `net_seconds` persistidos para a data local do servidor.
+- A meta diária inicial é **60 minutos**. Ela pode ser alterada pelo botão **Editar meta** no painel e fica armazenada no SQLite. O intervalo permitido é de 1 a 1.440 minutos.
+- **1 dia** mostra o total de hoje e o progresso contra a meta diária.
+- **7 dias** mostra o total de segunda a domingo da semana atual, um gráfico diário e quantos dos sete dias atingiram a meta diária.
+- A coleta trabalha em amostras de 30 segundos, então os totais têm precisão aproximada de até 30 segundos.
+
 ## API disponível nesta etapa
 
 - `GET /health` — estado do receptor;
 - `POST /api/v1/pulses` — gravação autenticada de eventos;
 - `GET /api/v1/summary?date=AAAA-MM-DD` — totais brutos/líquidos e divisão por domínio para a data. Sem `date`, usa a data local do servidor.
-- `GET /api/v1/dashboard` — contrato inicial para o painel, protegido pelas credenciais HTTP Basic. Nesta etapa, os valores de tempo líquido e meta ficam vazios de propósito.
+- `GET /api/v1/dashboard?range=day|week` — dados calculados para hoje ou para a semana atual, protegido pelas credenciais HTTP Basic.
+- `PUT /api/v1/settings/daily-goal` — atualiza a meta diária, protegido pelas credenciais HTTP Basic; recebe `{"daily_goal_minutes": 60}`.
 
-O painel visual não calcula ainda tempo líquido, meta ou progresso. As duas seções aparecem como espaços reservados, prontas para receber esses dados na etapa seguinte. A tela é responsiva e não usa serviços ou fontes externas.
+O painel é responsivo e não usa serviços ou fontes externas. A meta e os totais são servidos pela API na mesma origem do painel.
 
 ## Observações
 

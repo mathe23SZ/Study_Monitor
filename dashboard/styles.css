@@ -40,8 +40,11 @@ body {
   margin-bottom: 20px;
 }
 
+.toolbar-actions { display: flex; align-items: center; gap: 10px; }
 .connection { display: inline-flex; align-items: center; gap: 9px; color: #496556; font-size: 13px; font-weight: 600; }
 .connection-dot { width: 8px; height: 8px; border-radius: 50%; background: #4da877; box-shadow: 0 0 0 4px rgb(77 168 119 / 13%); }
+.connection.is-offline { color: #92554c; }
+.connection.is-offline .connection-dot { background: #c16c5c; box-shadow: 0 0 0 4px rgb(193 108 92 / 13%); }
 
 button { font: inherit; }
 
@@ -64,12 +67,18 @@ button { font: inherit; }
 .refresh-button:hover, .primary-button:hover { background: var(--button-hover); }
 .refresh-button:active, .primary-button:active { transform: translateY(1px); }
 .refresh-button:focus-visible, .primary-button:focus-visible, input:focus-visible { outline: 3px solid rgb(64 128 90 / 35%); outline-offset: 2px; }
+.refresh-button:disabled, .primary-button:disabled { cursor: wait; opacity: .7; }
+
+.range-switch { display: inline-flex; align-items: center; padding: 3px; border: 1px solid rgb(87 111 96 / 14%); border-radius: 11px; background: rgb(255 255 255 / 45%); }
+.range-button { min-height: 30px; padding: 0 11px; border: 0; border-radius: 8px; background: transparent; color: #58675e; font-size: 12px; font-weight: 650; cursor: pointer; }
+.range-button.is-selected { background: var(--button); color: white; box-shadow: 0 2px 5px rgb(33 52 41 / 12%); }
+.range-button:focus-visible, .edit-goal-button:focus-visible, .cancel-button:focus-visible, .dialog-close:focus-visible { outline: 3px solid rgb(64 128 90 / 35%); outline-offset: 2px; }
 
 .metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 
 .metric-card {
   display: flex;
-  min-height: 340px;
+  min-height: 380px;
   flex-direction: column;
   padding: clamp(23px, 3.5vw, 36px);
   overflow: hidden;
@@ -91,6 +100,8 @@ h2 { margin: 0; font-size: clamp(17px, 2vw, 20px); font-weight: 680; letter-spac
 .card-caption { margin: 13px 0 0; color: var(--muted); font-size: 14px; }
 .card-bottom { display: flex; align-items: center; margin-top: auto; padding-top: 24px; }
 .placeholder-pill { padding: 7px 10px; border-radius: 999px; background: var(--green-soft); color: #4d7d60; font-size: 11px; font-weight: 650; }
+.edit-goal-button { margin-left: auto; padding: 7px 10px; border: 1px solid #dce7e0; border-radius: 8px; background: #fff; color: var(--button); font-size: 12px; font-weight: 650; cursor: pointer; }
+.edit-goal-button:hover, .cancel-button:hover { background: #f0f6f2; }
 
 .goal-values { display: flex; align-items: baseline; gap: 12px; margin-top: 36px; }
 .goal-values .metric-value { margin: 0; }
@@ -99,7 +110,30 @@ h2 { margin: 0; font-size: clamp(17px, 2vw, 20px); font-weight: 680; letter-spac
 .progress-track { height: 9px; margin-top: 25px; overflow: hidden; border-radius: 999px; background: #edf2ee; }
 .progress-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--green); }
 .goal-card .card-caption { margin-top: 14px; }
+.weekly-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 9px; height: 104px; margin-top: 22px; padding: 0 2px; }
+.weekly-bar-column { display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; }
+.weekly-bar-track { display: flex; width: 100%; height: 77px; align-items: flex-end; overflow: hidden; border-radius: 7px 7px 4px 4px; background: #eff5f1; }
+.weekly-bar-fill { display: block; width: 100%; min-height: 0; border-radius: 7px 7px 2px 2px; background: linear-gradient(180deg, #83c69b 0%, #4f9c70 100%); transition: height .25s ease; }
+.weekly-bar-label { color: #829087; font-size: 10px; font-weight: 650; text-transform: lowercase; }
+.goal-week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 20px; }
+.goal-day { padding: 7px 2px; border-radius: 7px; background: #eff2f0; color: #7e8983; font-size: 10px; font-weight: 650; text-align: center; text-transform: lowercase; }
+.goal-day.is-met { background: #e2f5e9; color: #3e8158; }
 .updated-at { min-height: 20px; margin: 15px 4px 0; color: #5f7668; font-size: 12px; text-align: right; }
+
+.goal-dialog { width: min(420px, calc(100% - 32px)); padding: 26px; border: 1px solid #dcebe1; border-radius: 20px; background: var(--card); color: var(--ink); box-shadow: 0 24px 80px rgb(31 58 42 / 24%); }
+.goal-dialog::backdrop { background: rgb(31 51 39 / 38%); backdrop-filter: blur(3px); }
+.dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 23px; }
+.dialog-heading h2 { margin-top: 4px; }
+.dialog-close { width: 34px; height: 34px; border: 0; border-radius: 9px; background: #edf3ef; color: #59675e; font-size: 24px; line-height: 1; cursor: pointer; }
+.goal-dialog label { display: block; margin-bottom: 7px; color: #536159; font-size: 13px; font-weight: 650; }
+.minutes-input { display: flex; align-items: center; gap: 11px; }
+.minutes-input input { width: 130px; min-height: 46px; padding: 9px 12px; border: 1px solid #d5e2d9; border-radius: 9px; background: white; color: var(--ink); font: inherit; font-size: 18px; font-variant-numeric: tabular-nums; }
+.minutes-input span { color: var(--muted); font-size: 13px; }
+.dialog-hint { margin: 11px 0 0; color: var(--muted); font-size: 12px; }
+.dialog-error { margin: 12px 0 0; color: #a13f3f; font-size: 13px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 25px; }
+.cancel-button { min-height: 42px; padding: 0 13px; border: 1px solid #dce7e0; border-radius: 9px; background: white; color: var(--button); font-weight: 650; cursor: pointer; }
+.dialog-actions .primary-button { width: auto; min-height: 42px; margin: 0; padding: 0 15px; }
 
 .login-shell { display: grid; min-height: 100vh; place-items: center; padding: 24px; }
 .login-card { width: min(410px, 100%); padding: 34px; border: 1px solid rgb(255 255 255 / 75%); border-radius: 22px; background: var(--card); box-shadow: var(--shadow); }
@@ -113,8 +147,10 @@ h2 { margin: 0; font-size: clamp(17px, 2vw, 20px); font-weight: 680; letter-spac
 
 @media (max-width: 720px) {
   .dashboard { width: min(520px, calc(100% - 28px)); padding-top: 26px; }
+  .toolbar { align-items: flex-start; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+  .toolbar-actions { width: 100%; justify-content: space-between; }
   .metric-grid { grid-template-columns: 1fr; gap: 14px; }
-  .metric-card { min-height: 300px; }
+  .metric-card { min-height: 340px; }
   .metric-value { margin-top: 28px; }
   .goal-values { margin-top: 28px; }
 }
